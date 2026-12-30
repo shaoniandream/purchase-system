@@ -69,4 +69,11 @@ public class PurchaseController {
     }
 
 
+    @PostMapping("/api/purchase/transaction-test")
+    public Result<Void> transactionTest(@Valid @RequestBody PurchaseCreateDTO dto) {
+        purchaseService.createPurchaseWithStock(dto);
+        return Result.success("事务测试成功", null);
+    }
+
+
 }

@@ -6,8 +6,10 @@ import com.example.purchasesystem.dto.PurchasePageDTO;
 import com.example.purchasesystem.dto.PurchaseUpdateDTO;
 import com.example.purchasesystem.entity.PurchaseApply;
 import com.example.purchasesystem.exception.BusinessException;
+import com.example.purchasesystem.mapper.ProductStockMapper;
 import com.example.purchasesystem.mapper.PurchaseMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -15,9 +17,12 @@ import java.util.List;
 public class PurchaseService {
 
     private final PurchaseMapper purchaseMapper;
+    private final ProductStockMapper productStockMapper;
 
-    public PurchaseService(PurchaseMapper purchaseMapper) {
+
+    public PurchaseService(PurchaseMapper purchaseMapper, ProductStockMapper productStockMapper) {
         this.purchaseMapper = purchaseMapper;
+        this.productStockMapper = productStockMapper;
     }
 
     public Integer count() {
@@ -34,15 +39,7 @@ public class PurchaseService {
 
     public PurchaseApply create(PurchaseCreateDTO dto) {
 
-        PurchaseApply purchaseApply = new PurchaseApply();
-
-        purchaseApply.setProductName(dto.getProductName());
-        purchaseApply.setQuantity(dto.getQuantity());
-        purchaseApply.setSpecification(dto.getSpecification());
-        purchaseApply.setApplicant(dto.getApplicant());
-
-        // 后端控制初始状态
-        purchaseApply.setStatus("PENDING");
+        PurchaseApply purchaseApply = toEntity(dto);
 
         int rows = purchaseMapper.insert(purchaseApply);
 
@@ -50,6 +47,21 @@ public class PurchaseService {
             throw new BusinessException("新增采购申请失败");
         }
 
+        return purchaseApply;
+    }
+
+    /**
+     * DTO -> 实体：只负责字段搬运，并设置初始状态
+     */
+    private PurchaseApply toEntity(PurchaseCreateDTO dto) {
+        PurchaseApply purchaseApply = new PurchaseApply();
+        purchaseApply.setProductName(dto.getProductName());
+        purchaseApply.setQuantity(dto.getQuantity());
+        purchaseApply.setSpecification(dto.getSpecification());
+        purchaseApply.setApplicant(dto.getApplicant());
+
+        // 后端控制初始状态
+        purchaseApply.setStatus("PENDING");
         return purchaseApply;
     }
 
@@ -121,5 +133,24 @@ public class PurchaseService {
                 offset
         );
         return new PageResult<>(total, pageNum, pageSize, records);
+    }
+
+
+    @Transactional(rollbackFor = Exception.class)
+    public void createPurchaseWithStock(PurchaseCreateDTO dto) {
+        // 第一步：新增采购申请（复用 create 的逻辑，同类内部调用不经过代理，
+        // 但外层方法已在事务中，所以这里仍然在同一个事务里）
+        create(dto);
+
+        // 第二步：按申请的商品和数量扣减库存
+        int rows = productStockMapper.deductStock(
+                dto.getProductName(), dto.getQuantity()
+        );
+        if (rows != 1) {
+            throw new BusinessException("库存不足，无法创建采购申请");
+        }
+
+        // 第三步：模拟业务异常，用于验证事务回滚（真实业务中这里是写操作日志等后续步骤）
+        throw new BusinessException(500, "模拟保存操作日志失败");
     }
 }
