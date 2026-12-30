@@ -17,6 +17,7 @@
 | MySQL | 8.x | 数据库，驱动 `mysql-connector-j` |
 | Lombok | 由 Boot 管理 | `@Data/@Getter/@Setter`，已在 `maven-compiler-plugin` 配置注解处理器 |
 | Bean Validation | `spring-boot-starter-validation` | `@Valid`、`@NotBlank`、`@Min` 等参数校验 |
+| Spring Boot DevTools | 由 Boot 管理 | 开发期热更新（改代码保存后自动重启） |
 | Maven Wrapper | `mvnw` / `mvnw.cmd` | 无需本机安装 Maven |
 
 ## 已实现功能
@@ -26,6 +27,7 @@
 - 统一响应结构 `Result<T>` 与分页结构 `PageResult<T>`
 - 全局异常处理：参数校验异常、业务异常、兜底异常分开处理
 - 事务控制示例：创建采购申请 + 扣减库存，异常时整体回滚（`@Transactional`）
+- 开发期热更新：基于 `spring-boot-devtools`，修改代码保存后自动重启应用
 
 ## 项目结构
 
@@ -125,6 +127,16 @@ mvnw.cmd spring-boot:run
 
 启动成功后服务地址：`http://localhost:8080`
 
+### 5. 开发期热更新（可选，推荐）
+
+项目已引入 `spring-boot-devtools`，配合 IDEA 两个设置即可改完代码保存后自动重启：
+
+1. **设置 → 构建、执行、部署 → 编译器**：勾选「自动构建项目」（*Build project automatically*）
+2. **设置 → 高级设置**：勾选「即使开发的应用程序当前正在运行，也允许自动启动 make」（*Allow auto-make to start even if developed application is currently running*）
+3. 重新运行一次 `PurchaseSystemApplication`
+
+之后修改 Controller / Service / Mapper / `application.yml` 等，按 `Ctrl + S` 保存（或 `Ctrl + F9` 编译），控制台出现 `Restarting due to ... class path change`，1～2 秒后新代码即可生效。注意：需通过 IDEA 的 Run/Debug 启动才生效；新增 Maven 依赖或改数据库表结构仍需手动处理；devtools 为 `optional`，打包运行时会自动排除，不会带到生产环境。
+
 ## 接口一览
 
 统一前缀：`/api/purchase`，返回结构见下方「响应格式」。
@@ -220,13 +232,16 @@ mvnw.cmd spring-boot:run
 - **MyBatis 动态 SQL**：XML `<where>` + `<if>`，注意 `namespace` / `resultType` 写全限定名，XML 放在 `resources/mapper` 下
 - **事务**：`@Transactional(rollbackFor = Exception.class)` 标在 Service 公有方法上；同类自调用不经过代理；扣库存用带条件的 `UPDATE ... WHERE stock >= #{quantity}` 防止超卖
 - **环境坑**：Spring Boot 4 需搭配 `mybatis-spring-boot-starter` 4.x；JDK 23+ 默认不跑类路径上的注解处理器，Lombok 要在 `maven-compiler-plugin` 配 `annotationProcessorPaths`
+- **重复代码处理**：DTO → 实体映射抽成私有方法 `toEntity`，`createPurchaseWithStock` 直接复用 `create(dto)`；同类自调用不经过代理，但外层已在事务中，事务仍生效
+- **热更新**：`spring-boot-devtools` + IDEA 自动编译，本质是监听 classpath 变化后自动重启上下文
 
 ## 更新记录
 
 > 约定：每次提交后在此处追加一条，格式为 `- 日期 类型: 说明（commit 短哈希）`，类型可用 `feat` / `fix` / `refactor` / `docs` / `chore`。
 
-- 2026-12-30 docs: 编写 README，梳理项目结构、接口、启动方式与学习记录
-- 2026-12-30 feat: Spring 事务管理 `@Transactional` 演练示例（6e00368）
+- 2026-12-30 feat: 引入 `spring-boot-devtools` 支持开发期热更新（fc4cdcb）
+- 2026-12-30 docs: 编写 README，梳理项目结构、接口、启动方式与学习记录（116fd27）
+- 2026-12-30 feat: Spring 事务管理 `@Transactional` 演练示例；同时提取 `toEntity` 复用 DTO→实体映射、`createPurchaseWithStock` 复用 `create` 逻辑（6e00368）
 - 2026-12-30 chore: 初始化采购管理系统（Spring Boot + MyBatis），内含采购申请 CRUD、条件分页、统一响应、全局异常处理（bd4a957）
 
 <!--
